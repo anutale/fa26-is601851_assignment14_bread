@@ -100,7 +100,7 @@ jobs:
           push: true
           tags: |
             anutale/fa26-is601851_assignment14_bread:latest
-            anutale/fa26-is601851_assignment14_bread{{ github.sha }}
+            anutale/fa26-is601851_assignment14_bread:${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           cache-from: type=registry,ref=anutale/fa26-is601851_assignment14_bread:cache
           cache-to: type=inline,mode=max
