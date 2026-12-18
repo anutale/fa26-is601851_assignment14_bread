@@ -199,3 +199,62 @@ def test_calculation_is_not_readable_by_another_user(
         headers={"Authorization": f"Bearer {other_user_token}"},
     )
     assert response.status == 404
+
+
+def test_user_can_update_profile_and_change_password(page: Page, base_url: str) -> None:
+    suffix = uuid4().hex
+    old_password = "CurrentPass123!"
+    new_password = "NewPassword456!"
+    username = f"profile-{suffix}"
+    email = f"profile-{suffix}@example.com"
+    register_response = _post_json(
+        page,
+        f"{base_url}/auth/register",
+        {
+            "first_name": "Profile",
+            "last_name": "Tester",
+            "email": email,
+            "username": username,
+            "password": old_password,
+            "confirm_password": old_password,
+        },
+    )
+    assert register_response.status == 201, register_response.text()
+
+    page.goto(f"{base_url}/login")
+    page.locator("#username").fill(username)
+    page.locator("#password").fill(old_password)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(f"{base_url}/dashboard", timeout=7000)
+
+    page.get_by_role("link", name="Profile").click()
+    expect(page).to_have_url(f"{base_url}/profile")
+    expect(page.locator("#profileUsername")).to_have_value(username)
+    expect(page.locator("#profileEmail")).to_have_value(email)
+
+    updated_username = f"renamed-{suffix}"
+    updated_email = f"renamed-{suffix}@example.com"
+    page.locator("#profileUsername").fill(updated_username)
+    page.locator("#profileEmail").fill(updated_email)
+    page.get_by_role("button", name="Save profile").click()
+    expect(page.locator("#profileSuccess")).to_contain_text(
+        "Profile updated successfully."
+    )
+
+    page.locator("#currentPassword").fill(old_password)
+    page.locator("#newPassword").fill(new_password)
+    page.locator("#confirmNewPassword").fill(new_password)
+    page.get_by_role("button", name="Change password").click()
+    expect(page).to_have_url(
+        f"{base_url}/login?password_changed=1",
+        timeout=5000,
+    )
+    expect(page.locator("#successMessage")).to_contain_text(
+        "Please sign in with your new password."
+    )
+
+    page.locator("#username").fill(updated_username)
+    page.locator("#password").fill(new_password)
+    page.get_by_role("button", name="Sign in").click()
+    expect(page).to_have_url(f"{base_url}/dashboard", timeout=7000)
+    expect(page.locator("#layoutUserWelcome")).to_contain_text(updated_username)

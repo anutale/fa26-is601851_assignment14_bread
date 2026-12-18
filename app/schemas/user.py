@@ -3,7 +3,27 @@
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
+
+
+def _validate_password_strength(password: str) -> None:
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long")
+    if not any(char.isupper() for char in password):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(char.islower() for char in password):
+        raise ValueError("Password must contain at least one lowercase letter")
+    if not any(char.isdigit() for char in password):
+        raise ValueError("Password must contain at least one digit")
+    if not any(char in "!@#$%^&*()_+-=[]{}|;:,.<>?" for char in password):
+        raise ValueError("Password must contain at least one special character")
 
 class UserBase(BaseModel):
     """Base user schema with common fields"""
@@ -57,17 +77,7 @@ class UserCreate(UserBase):
     @model_validator(mode='after')
     def validate_password_strength(self) -> "UserCreate":
         """Validate password strength requirements"""
-        password = self.password
-        if len(password) < 8:
-            raise ValueError("Password must be at least 8 characters long")
-        if not any(char.isupper() for char in password):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(char.islower() for char in password):
-            raise ValueError("Password must contain at least one lowercase letter")
-        if not any(char.isdigit() for char in password):
-            raise ValueError("Password must contain at least one digit")
-        if not any(char in "!@#$%^&*()_+-=[]{}|;:,.<>?" for char in password):
-            raise ValueError("Password must contain at least one special character")
+        _validate_password_strength(self.password)
         return self
 
     model_config = ConfigDict(
@@ -152,6 +162,29 @@ class UserUpdate(BaseModel):
         description="User's unique username"
     )
 
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, username: Optional[str]) -> Optional[str]:
+        if username is None:
+            return None
+        username = username.strip()
+        if not username:
+            raise ValueError("Username cannot be empty")
+        if len(username) < 3:
+            raise ValueError("Username must be at least 3 characters long")
+        return username
+
+    @model_validator(mode="after")
+    def require_profile_field(self) -> "UserUpdate":
+        if (
+            self.username is None
+            and self.email is None
+            and self.first_name is None
+            and self.last_name is None
+        ):
+            raise ValueError("At least one profile field must be provided")
+        return self
+
     model_config = ConfigDict(from_attributes=True)
 
 class PasswordUpdate(BaseModel):
@@ -185,6 +218,7 @@ class PasswordUpdate(BaseModel):
             raise ValueError("New password and confirmation do not match")
         if self.current_password == self.new_password:
             raise ValueError("New password must be different from current password")
+        _validate_password_strength(self.new_password)
         return self
 
     model_config = ConfigDict(

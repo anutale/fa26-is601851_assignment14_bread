@@ -146,6 +146,18 @@ class User(Base):
         from app.auth.jwt import verify_password
         return verify_password(plain_password, self.password)
 
+    def change_password(self, current_password: str, new_password: str) -> None:
+        """Verify the current password and replace it with a securely hashed password."""
+        if not self.verify_password(current_password):
+            raise ValueError("Current password is incorrect")
+        if current_password == new_password:
+            raise ValueError("New password must be different from current password")
+        if len(new_password) < 8 or len(new_password) > 128:
+            raise ValueError("Password must be between 8 and 128 characters")
+
+        self.password = self.hash_password(new_password)
+        self.updated_at = utcnow()
+
     @classmethod
     def hash_password(cls, password: str) -> str:
         """

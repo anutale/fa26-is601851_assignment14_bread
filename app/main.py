@@ -27,6 +27,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles  # For serving static files (CSS, JS)
 from fastapi.templating import Jinja2Templates  # For HTML templates
 
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session  # SQLAlchemy database session
 
 import uvicorn  # ASGI server for running FastAPI apps
@@ -37,7 +39,13 @@ from app.models.calculation import Calculation  # Database model for calculation
 from app.models.user import User  # Database model for users
 from app.schemas.calculation import CalculationBase, CalculationResponse, CalculationUpdate  # API request/response schemas
 from app.schemas.token import TokenResponse  # API token schema
-from app.schemas.user import UserCreate, UserResponse, UserLogin  # User schemas
+from app.schemas.user import (
+    PasswordUpdate,
+    UserCreate,
+    UserLogin,
+    UserResponse,
+    UserUpdate,
+)  # User schemas
 from app.database import Base, get_db, engine  # Database connection
 
 
@@ -140,6 +148,15 @@ def dashboard_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
+        context={"request": request},
+    )
+
+@app.get("/profile", response_class=HTMLResponse, tags=["web"])
+def profile_page(request: Request):
+    """Render the user's profile and password settings."""
+    return templates.TemplateResponse(
+        request=request,
+        name="profile.html",
         context={"request": request},
     )
 
@@ -278,6 +295,88 @@ def login_form(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = D
         "access_token": auth_result["access_token"],
         "token_type": "bearer"
     }
+
+
+# ------------------------------------------------------------------------------
+# Current User Profile and Password Endpoints
+# ------------------------------------------------------------------------------
+def _get_profile_user(db: Session, current_user: UserResponse) -> User:
+    user = db.query(User).filter(User.id == current_user.id).first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return user
+
+
+@app.get("/users/me", response_model=UserResponse, tags=["users"])
+def get_my_profile(
+    current_user: UserResponse = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Return the authenticated user's current profile."""
+    return _get_profile_user(db, current_user)
+
+
+@app.patch("/users/me", response_model=UserResponse, tags=["users"])
+def update_my_profile(
+    profile_update: UserUpdate,
+    current_user: UserResponse = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Update profile fields for the authenticated user."""
+    user = _get_profile_user(db, current_user)
+    changes = profile_update.model_dump(exclude_unset=True, exclude_none=True)
+    conflicts = []
+    if "username" in changes:
+        conflicts.append(User.username == changes["username"])
+    if "email" in changes:
+        conflicts.append(User.email == changes["email"])
+
+    if conflicts and db.query(User).filter(
+        User.id != user.id,
+        or_(*conflicts),
+    ).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or email is already in use",
+        )
+
+    user.update(**changes)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or email is already in use",
+        )
+    db.refresh(user)
+    return user
+
+
+@app.post("/users/me/password", status_code=status.HTTP_204_NO_CONTENT, tags=["users"])
+def change_my_password(
+    password_update: PasswordUpdate,
+    current_user: UserResponse = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Change the authenticated user's password after verifying the current one."""
+    user = _get_profile_user(db, current_user)
+    try:
+        user.change_password(
+            password_update.current_password,
+            password_update.new_password,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+    db.commit()
+    return None
 
 
 # ------------------------------------------------------------------------------

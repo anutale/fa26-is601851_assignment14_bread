@@ -1,6 +1,6 @@
 # Calculations App
 
-A FastAPI application for authenticated users to create, browse, read, edit, and delete calculations.
+A FastAPI application for authenticated users to create, browse, read, edit, and delete calculations, and manage profile details and passwords.
 
 ## Requirements
 
@@ -53,6 +53,8 @@ uvicorn app.main:app --reload
 In PowerShell, set the database URL with `$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/fastapi_db"` before running `uvicorn app.main:app --reload`.
 
 The application is available at [http://localhost:8000](http://localhost:8000). Set `JWT_SECRET_KEY` and `JWT_REFRESH_SECRET_KEY` to private values in your environment for local use; do not use development secrets in production.
+
+After signing in, use **Profile** in the navigation to update your username or email. The same page lets you change your password after verifying the current password; you will be signed out and must sign in again with the new password.
 
 ## Run tests locally
 

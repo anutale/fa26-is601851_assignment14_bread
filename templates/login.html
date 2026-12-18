@@ -135,6 +135,10 @@ document.addEventListener('DOMContentLoaded', function() {
         successAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    if (new URLSearchParams(window.location.search).get('password_changed') === '1') {
+        showSuccess('Password changed. Please sign in with your new password.');
+    }
+
     function storeTokens(tokenData) {
         localStorage.setItem('access_token', tokenData.access_token);
         localStorage.setItem('refresh_token', tokenData.refresh_token);

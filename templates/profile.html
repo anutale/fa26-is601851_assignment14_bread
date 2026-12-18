@@ -1,0 +1,186 @@
+{% extends "layout.html" %}
+
+{% block title %}Your Profile{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-gray-900">Your Profile</h1>
+    <p class="mt-1 text-sm text-gray-600">Update your account details or change your password.</p>
+  </div>
+
+  <section class="rounded-lg border border-gray-200 bg-white p-6 shadow">
+    <h2 class="text-lg font-semibold text-gray-900">Profile information</h2>
+    <div id="profileError" class="hidden mt-4 rounded-md bg-red-100 p-3 text-sm text-red-800" role="alert"></div>
+    <div id="profileSuccess" class="hidden mt-4 rounded-md bg-green-100 p-3 text-sm text-green-800" role="status"></div>
+    <form id="profileForm" class="mt-5 space-y-4">
+      <div>
+        <label for="profileUsername" class="block text-sm font-medium text-gray-700">Username</label>
+        <input id="profileUsername" name="username" type="text" minlength="3" maxlength="50" required
+               class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm">
+      </div>
+      <div>
+        <label for="profileEmail" class="block text-sm font-medium text-gray-700">Email</label>
+        <input id="profileEmail" name="email" type="email" required
+               class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm">
+      </div>
+      <button type="submit" class="rounded-md bg-blue-700 px-5 py-2 font-medium text-white hover:bg-blue-800">
+        Save profile
+      </button>
+    </form>
+  </section>
+
+  <section class="rounded-lg border border-gray-200 bg-white p-6 shadow">
+    <h2 class="text-lg font-semibold text-gray-900">Change password</h2>
+    <p class="mt-1 text-sm text-gray-600">Your password must be at least 8 characters and include uppercase, lowercase, a number, and a special character.</p>
+    <div id="passwordError" class="hidden mt-4 rounded-md bg-red-100 p-3 text-sm text-red-800" role="alert"></div>
+    <form id="passwordForm" class="mt-5 space-y-4">
+      <div>
+        <label for="currentPassword" class="block text-sm font-medium text-gray-700">Current password</label>
+        <input id="currentPassword" name="current_password" type="password" minlength="8" maxlength="128" required autocomplete="current-password"
+               class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm">
+      </div>
+      <div>
+        <label for="newPassword" class="block text-sm font-medium text-gray-700">New password</label>
+        <input id="newPassword" name="new_password" type="password" minlength="8" maxlength="128" required autocomplete="new-password"
+               class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm">
+      </div>
+      <div>
+        <label for="confirmNewPassword" class="block text-sm font-medium text-gray-700">Confirm new password</label>
+        <input id="confirmNewPassword" name="confirm_new_password" type="password" minlength="8" maxlength="128" required autocomplete="new-password"
+               class="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 shadow-sm">
+      </div>
+      <button type="submit" class="rounded-md bg-blue-700 px-5 py-2 font-medium text-white hover:bg-blue-800">
+        Change password
+      </button>
+    </form>
+  </section>
+
+  <a href="/dashboard" class="inline-flex text-sm font-medium text-blue-700 hover:text-blue-900">Back to dashboard</a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async function() {
+  const token = localStorage.getItem('access_token');
+  if (!token) {
+    window.location.replace('/login');
+    return;
+  }
+
+  const headers = {
+    'Authorization': `Bearer ${token}`,
+    'Content-Type': 'application/json'
+  };
+  const profileForm = document.getElementById('profileForm');
+  const passwordForm = document.getElementById('passwordForm');
+
+  function showMessage(elementId, message) {
+    const element = document.getElementById(elementId);
+    element.textContent = message;
+    element.classList.remove('hidden');
+  }
+
+  async function responseError(response) {
+    const body = await response.json().catch(() => ({}));
+    const detail = Array.isArray(body.detail)
+      ? body.detail.map(error => error.msg).join(', ')
+      : body.detail;
+    return new Error(detail || `Request failed (${response.status}).`);
+  }
+
+  let profileResponse;
+  try {
+    profileResponse = await fetch('/users/me', { headers });
+  } catch (error) {
+    showMessage('profileError', `Unable to load profile: ${error.message}`);
+    return;
+  }
+  if (profileResponse.status === 401) {
+    localStorage.clear();
+    window.location.replace('/login');
+    return;
+  }
+  if (!profileResponse.ok) {
+    const error = await responseError(profileResponse);
+    showMessage('profileError', error.message);
+    return;
+  }
+  const user = await profileResponse.json();
+  profileForm.elements.username.value = user.username;
+  profileForm.elements.email.value = user.email;
+
+  profileForm.addEventListener('submit', async function(event) {
+    event.preventDefault();
+    document.getElementById('profileError').classList.add('hidden');
+    document.getElementById('profileSuccess').classList.add('hidden');
+
+    try {
+      const response = await fetch('/users/me', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          username: profileForm.elements.username.value.trim(),
+          email: profileForm.elements.email.value.trim()
+        })
+      });
+      if (!response.ok) {
+        throw await responseError(response);
+      }
+
+      const updatedUser = await response.json();
+      localStorage.setItem('username', updatedUser.username);
+      document.getElementById('layoutUserWelcome').textContent = `Welcome, ${updatedUser.username}!`;
+      showMessage('profileSuccess', 'Profile updated successfully.');
+    } catch (error) {
+      showMessage('profileError', error.message);
+    }
+  });
+
+  passwordForm.addEventListener('submit', async function(event) {
+    event.preventDefault();
+    document.getElementById('passwordError').classList.add('hidden');
+    const currentPassword = passwordForm.elements.current_password.value;
+    const newPassword = passwordForm.elements.new_password.value;
+    const confirmNewPassword = passwordForm.elements.confirm_new_password.value;
+
+    if (newPassword !== confirmNewPassword) {
+      showMessage('passwordError', 'New password and confirmation do not match.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      showMessage('passwordError', 'New password must be different from current password.');
+      return;
+    }
+    const specialCharacters = "!@#$%^&*()_+-=[]{}|;:,.<>?";
+    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) ||
+        !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword) ||
+        ![...specialCharacters].some(character => newPassword.includes(character))) {
+      showMessage('passwordError', 'Choose a password with uppercase, lowercase, a number, and a special character.');
+      return;
+    }
+
+    try {
+      const response = await fetch('/users/me/password', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+          confirm_new_password: confirmNewPassword
+        })
+      });
+      if (!response.ok) {
+        throw await responseError(response);
+      }
+
+      localStorage.clear();
+      window.location.replace('/login?password_changed=1');
+    } catch (error) {
+      showMessage('passwordError', error.message);
+    }
+  });
+});
+</script>
+{% endblock %}
