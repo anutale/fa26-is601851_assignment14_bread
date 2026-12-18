@@ -54,6 +54,7 @@
           <option value="subtraction">Subtraction</option>
           <option value="multiplication">Multiplication</option>
           <option value="division">Division</option>
+          <option value="modulus">Modulus (remainder)</option>
         </select>
       </div>
       <!-- Inputs -->
@@ -87,6 +88,27 @@
     </div>
   </form>
 </div>
+
+<!-- Usage Summary Card -->
+<section
+  aria-labelledby="usageSummaryTitle"
+  class="bg-white shadow-lg rounded-lg mb-6 p-6 border border-gray-100"
+>
+  <h2 id="usageSummaryTitle" class="text-xl font-bold mb-4 text-gray-800">
+    Usage Summary
+  </h2>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="rounded-md bg-gray-50 p-4">
+      <p class="text-sm font-medium text-gray-600">Total calculations</p>
+      <p id="totalCalculations" class="mt-1 text-2xl font-bold text-blue-700">...</p>
+    </div>
+    <div class="rounded-md bg-gray-50 p-4">
+      <p class="text-sm font-medium text-gray-600">Average operands per calculation</p>
+      <p id="averageOperands" class="mt-1 text-2xl font-bold text-blue-700">...</p>
+    </div>
+  </div>
+  <p id="usageSummaryError" class="hidden mt-3 text-sm text-red-600" role="alert"></p>
+</section>
 
 <!-- Calculations History Card -->
 <div 
@@ -222,6 +244,36 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Scroll to the success message if not visible
     successAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function loadCalculationStats() {
+    const errorElement = document.getElementById('usageSummaryError');
+    errorElement.classList.add('hidden');
+
+    try {
+      const response = await fetch('/calculations/stats', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (response.status === 401) {
+        localStorage.clear();
+        window.location.href = '/login';
+        return;
+      }
+      if (!response.ok) {
+        throw new Error('Failed to load calculation usage summary');
+      }
+
+      const stats = await response.json();
+      document.getElementById('totalCalculations').textContent =
+        stats.total_calculations;
+      document.getElementById('averageOperands').textContent =
+        Number(stats.average_operands).toFixed(2);
+    } catch (error) {
+      errorElement.textContent =
+        error.message || 'Error loading calculation usage summary';
+      errorElement.classList.remove('hidden');
+    }
   }
 
   // Load the calculations from the API
@@ -360,6 +412,7 @@ document.addEventListener('DOMContentLoaded', function() {
             row.style.opacity = '0';
             setTimeout(() => {
               loadCalculations();
+              loadCalculationStats();
             }, 500);
             
           } catch (err) {
@@ -457,6 +510,7 @@ document.addEventListener('DOMContentLoaded', function() {
       showSuccess(`Calculation complete: ${result.result}`);
       form.reset();
       loadCalculations();
+      loadCalculationStats();
       
       // Add a highlight effect to the table to draw attention to the new entry
       setTimeout(() => {
@@ -480,6 +534,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Initial load
   loadCalculations();
+  loadCalculationStats();
   
   // Optional features:
   

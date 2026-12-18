@@ -7,6 +7,7 @@ from app.models.calculation import (
     Subtraction,
     Multiplication,
     Division,
+    Modulus,
 )
 
 # Helper function to create a dummy user_id for testing.
@@ -59,6 +60,15 @@ def test_division_by_zero():
     division = Division(user_id=dummy_user_id(), inputs=inputs)
     with pytest.raises(ValueError, match="Cannot divide by zero."):
         division.get_result()
+
+def test_modulus_get_result():
+    modulus = Modulus(user_id=dummy_user_id(), inputs=[29, 6, 4])
+    assert modulus.get_result() == 1
+
+def test_modulus_by_zero():
+    modulus = Modulus(user_id=dummy_user_id(), inputs=[29, 0])
+    with pytest.raises(ValueError, match="Cannot use zero as a modulus."):
+        modulus.get_result()
 
 def test_calculation_factory_addition():
     """
@@ -122,7 +132,7 @@ def test_calculation_factory_invalid_type():
     """
     with pytest.raises(ValueError, match="Unsupported calculation type"):
         Calculation.create(
-            calculation_type='modulus',  # unsupported type
+            calculation_type='unsupported',
             user_id=dummy_user_id(),
             inputs=[10, 3],
         )

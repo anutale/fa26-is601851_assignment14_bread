@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles  # For serving static files (CSS, JS)
 from fastapi.templating import Jinja2Templates  # For HTML templates
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session  # SQLAlchemy database session
 
@@ -37,7 +37,13 @@ import uvicorn  # ASGI server for running FastAPI apps
 from app.auth.dependencies import get_current_active_user  # Authentication dependency
 from app.models.calculation import Calculation  # Database model for calculations
 from app.models.user import User  # Database model for users
-from app.schemas.calculation import CalculationBase, CalculationResponse, CalculationUpdate  # API request/response schemas
+from app.schemas.calculation import (
+    CalculationBase,
+    CalculationResponse,
+    CalculationStatsResponse,
+    CalculationUpdate,
+)  # API request/response schemas
+from app.operations.calculation_history import summarize_operand_counts
 from app.schemas.token import TokenResponse  # API token schema
 from app.schemas.user import (
     PasswordUpdate,
@@ -432,6 +438,31 @@ def list_calculations(
     return calculations
 
 
+@app.get(
+    "/calculations/stats",
+    response_model=CalculationStatsResponse,
+    tags=["calculations"],
+)
+def get_calculation_stats(
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Return calculation usage statistics for the authenticated user."""
+    operand_counts = (
+        count
+        for (count,) in db.query(
+            func.json_array_length(Calculation.inputs)
+        )
+        .filter(Calculation.user_id == current_user.id)
+        .all()
+    )
+    total_calculations, average_operands = summarize_operand_counts(operand_counts)
+    return {
+        "total_calculations": total_calculations,
+        "average_operands": average_operands,
+    }
+
+
 # Read / Retrieve a Specific Calculation by ID
 @app.get("/calculations/{calc_id}", response_model=CalculationResponse, tags=["calculations"])
 def get_calculation(
@@ -481,8 +512,21 @@ def update_calculation(
         raise HTTPException(status_code=404, detail="Calculation not found.")
 
     if calculation_update.inputs is not None:
+        try:
+            updated_calculation = Calculation.create(
+                calculation_type=calculation.type,
+                user_id=current_user.id,
+                inputs=calculation_update.inputs,
+            )
+            updated_result = updated_calculation.get_result()
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(error),
+            ) from error
+
         calculation.inputs = calculation_update.inputs
-        calculation.result = calculation.get_result()
+        calculation.result = updated_result
 
     calculation.updated_at = datetime.utcnow()
     db.commit()

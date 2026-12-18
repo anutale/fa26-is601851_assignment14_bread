@@ -1,6 +1,6 @@
 # Calculations App
 
-A FastAPI application for authenticated users to create, browse, read, edit, and delete calculations, and manage profile details and passwords.
+A FastAPI application for authenticated users to create, browse, read, edit, and delete calculations, including addition, subtraction, multiplication, division, and modulus operations. The dashboard also summarizes each user's calculation history with usage metrics. Users can manage their profile details and passwords.
 
 ## Requirements
 

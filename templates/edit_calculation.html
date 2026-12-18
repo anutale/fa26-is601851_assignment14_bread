@@ -294,6 +294,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         result = inputs.reduce((a, b, i) => i === 0 ? a : a / b, inputs[0]);
         break;
+      case 'modulus':
+        if (inputs.some((value, index) => index > 0 && value === 0)) {
+          return 'Cannot use zero as a modulus';
+        }
+        result = inputs.reduce(
+          (a, b, i) => i === 0 ? a : ((a % b) + b) % b,
+          inputs[0]
+        );
+        break;
       default:
         return 'Unknown operation';
     }
@@ -326,6 +335,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         break;
       case 'division':
         operator = '÷';
+        break;
+      case 'modulus':
+        operator = '%';
         break;
       default:
         operator = '?';

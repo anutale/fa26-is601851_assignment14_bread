@@ -3,7 +3,8 @@ window.calculationValidation = (() => {
     'addition',
     'subtraction',
     'multiplication',
-    'division'
+    'division',
+    'modulus'
   ]);
   const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
@@ -28,6 +29,9 @@ window.calculationValidation = (() => {
 
     if (type === 'division' && inputs.slice(1).some(value => value === 0)) {
       return { valid: false, error: 'Division by zero is not allowed.' };
+    }
+    if (type === 'modulus' && inputs.slice(1).some(value => value === 0)) {
+      return { valid: false, error: 'Modulus by zero is not allowed.' };
     }
 
     return { valid: true, inputs };

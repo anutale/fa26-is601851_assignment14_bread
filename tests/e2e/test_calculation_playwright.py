@@ -116,6 +116,12 @@ def test_dashboard_rejects_malformed_numeric_input(
     page.get_by_role("button", name="Calculate").click()
 
     expect(page.locator("#errorMessage")).to_contain_text("Division by zero")
+
+    page.locator("#calcType").select_option("modulus")
+    page.locator("#calcInputs").fill("10, 0")
+    page.get_by_role("button", name="Calculate").click()
+
+    expect(page.locator("#errorMessage")).to_contain_text("Modulus by zero")
     assert calculation_posts == []
 
 
@@ -199,6 +205,60 @@ def test_calculation_is_not_readable_by_another_user(
         headers={"Authorization": f"Bearer {other_user_token}"},
     )
     assert response.status == 404
+
+
+def test_dashboard_creates_and_displays_modulus_calculation(
+    page: Page, base_url: str
+) -> None:
+    _open_authenticated_dashboard(page, base_url)
+
+    page.locator("#calcType").select_option("modulus")
+    page.locator("#calcInputs").fill("29, 6, 4")
+    page.get_by_role("button", name="Calculate").click()
+
+    row = page.locator("#calculationsTable tr").filter(has_text="29, 6, 4")
+    expect(row).to_be_visible()
+    expect(row).to_contain_text("1")
+
+    row.get_by_role("link", name="View").click()
+    expect(page.locator("#calcDetails")).to_contain_text("29, 6, 4")
+    expect(page.locator("#calculationVisual")).to_contain_text("%")
+
+    page.get_by_role("link", name="Edit Calculation").click()
+    page.locator("#calcInputs").fill("-5, 3")
+    expect(page.locator("#previewResult")).to_contain_text("1")
+    page.get_by_role("button", name="Save Changes").click()
+    expect(page.locator("#calcDetails")).to_contain_text("-5, 3")
+    expect(page.locator("#calcDetails")).to_contain_text("1")
+
+
+def test_dashboard_usage_summary_tracks_calculation_history(
+    page: Page, base_url: str
+) -> None:
+    _open_authenticated_dashboard(page, base_url)
+
+    expect(page.locator("#totalCalculations")).to_have_text("0")
+    expect(page.locator("#averageOperands")).to_have_text("0.00")
+
+    page.locator("#calcType").select_option("addition")
+    page.locator("#calcInputs").fill("10, 5")
+    page.get_by_role("button", name="Calculate").click()
+    expect(page.locator("#totalCalculations")).to_have_text("1")
+    expect(page.locator("#averageOperands")).to_have_text("2.00")
+
+    page.locator("#calcInputs").fill("1, 2, 3")
+    page.get_by_role("button", name="Calculate").click()
+    expect(page.locator("#totalCalculations")).to_have_text("2")
+    expect(page.locator("#averageOperands")).to_have_text("2.50")
+
+    second_row = page.locator("#calculationsTable tr").filter(
+        has_text="1, 2, 3"
+    )
+    page.once("dialog", lambda dialog: dialog.accept())
+    second_row.get_by_role("button", name="Delete").click()
+
+    expect(page.locator("#totalCalculations")).to_have_text("1")
+    expect(page.locator("#averageOperands")).to_have_text("2.00")
 
 
 def test_user_can_update_profile_and_change_password(page: Page, base_url: str) -> None:

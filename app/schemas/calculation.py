@@ -36,20 +36,22 @@ class CalculationType(str, Enum):
     SUBTRACTION = "subtraction"
     MULTIPLICATION = "multiplication"
     DIVISION = "division"
+    MODULUS = "modulus"
 
 class CalculationBase(BaseModel):
     """
     Base schema for calculation data.
     
     This schema defines the common fields that all calculation operations share:
-    - type: The type of calculation (addition, subtraction, etc.)
+    - type: The type of calculation (addition, subtraction, multiplication,
+      division, or modulus)
     - inputs: A list of numeric values to operate on
     
     It also implements validation rules to ensure data integrity.
     """
     type: CalculationType = Field(
         ...,  # The ... means this field is required
-        description="Type of calculation (addition, subtraction, multiplication, division)",
+        description="Type of calculation (addition, subtraction, multiplication, division, modulus)",
         example="addition"
     )
     inputs: List[float] = Field(
@@ -116,7 +118,7 @@ class CalculationBase(BaseModel):
         This validator runs after the model is created and performs
         business logic validation:
         1. Ensures there are at least 2 numbers for any calculation
-        2. For division, ensures that no divisor is zero
+        2. For division and modulus, ensures that no divisor is zero
         
         Returns:
             CalculationBase: The validated model
@@ -130,6 +132,9 @@ class CalculationBase(BaseModel):
             # Prevent division by zero (skip the first value as numerator)
             if any(x == 0 for x in self.inputs[1:]):
                 raise ValueError("Cannot divide by zero")
+        if self.type == CalculationType.MODULUS:
+            if any(x == 0 for x in self.inputs[1:]):
+                raise ValueError("Cannot use zero as a modulus")
         return self
 
     model_config = ConfigDict(
@@ -140,7 +145,8 @@ class CalculationBase(BaseModel):
         json_schema_extra={
             "examples": [
                 {"type": "addition", "inputs": [10.5, 3, 2]},
-                {"type": "division", "inputs": [100, 2]}
+                {"type": "division", "inputs": [100, 2]},
+                {"type": "modulus", "inputs": [29, 6, 4]}
             ]
         }
     )
@@ -271,3 +277,10 @@ class CalculationResponse(CalculationBase):
             }
         }
     )
+
+
+class CalculationStatsResponse(BaseModel):
+    """Usage statistics for the authenticated user's calculation history."""
+
+    total_calculations: int = Field(..., ge=0)
+    average_operands: float = Field(..., ge=0)
